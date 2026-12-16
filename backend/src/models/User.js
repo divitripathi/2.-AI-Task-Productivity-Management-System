@@ -42,3 +42,4 @@ userSchema.methods.comparePassword = async function comparePassword(candidatePas
 };
 
 export const User = mongoose.model('User', userSchema);
+

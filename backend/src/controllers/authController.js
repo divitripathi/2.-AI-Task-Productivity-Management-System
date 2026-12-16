@@ -82,3 +82,4 @@ export const getMe = asyncHandler(async (req, res) => {
     user: formatUserResponse(req.user),
   });
 });
+

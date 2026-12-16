@@ -9,3 +9,4 @@ export async function connectDatabase() {
   await mongoose.connect(uri);
   return mongoose.connection;
 }
+

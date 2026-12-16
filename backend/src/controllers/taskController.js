@@ -199,3 +199,4 @@ export const deleteTask = asyncHandler(async (req, res) => {
     message: 'Task deleted successfully.',
   });
 });
+

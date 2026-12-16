@@ -50,3 +50,4 @@ export const suggestPlan = asyncHandler(async (req, res) => {
     ...result,
   });
 });
+
