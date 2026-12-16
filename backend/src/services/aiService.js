@@ -1,19 +1,86 @@
 /**
  * AI Assistant Service
  *
- * Uses an external OpenAI-compatible Chat Completions API when AI_API_KEY is
- * configured in backend environment variables. When no API key is present
- * (or if an external request fails), it falls back to a deterministic mock AI
- * service that generates context-aware task descriptions, step breakdowns, and
- * practical execution plans.
+ * Uses Google Gemini (native generateContent API) or an OpenAI-compatible
+ * Chat Completions API when AI_API_KEY is configured in backend environment
+ * variables. When no API key is present (or if an external request fails), it
+ * falls back to a deterministic mock AI service that generates context-aware
+ * task descriptions, step breakdowns, and practical execution plans.
  */
 
 function isExternalAIConfigured() {
   return Boolean(process.env.AI_API_KEY && process.env.AI_API_KEY.trim());
 }
 
-async function callExternalAI(systemPrompt, userPrompt) {
-  const apiKey = process.env.AI_API_KEY.trim();
+function shouldUseGeminiProvider(apiKey) {
+  const provider = (process.env.AI_PROVIDER || '').trim().toLowerCase();
+  const baseUrl = (process.env.AI_BASE_URL || '').trim().toLowerCase();
+
+  if (provider === 'gemini') return true;
+  if (provider === 'openai') return false;
+  if (baseUrl.includes('generativelanguage.googleapis.com')) return true;
+
+  return apiKey.startsWith('AQ.') || apiKey.startsWith('AIza');
+}
+
+function stripJsonFence(text) {
+  return text
+    .trim()
+    .replace(/^```json\s*/i, '')
+    .replace(/^```\s*/i, '')
+    .replace(/\s*```$/i, '')
+    .trim();
+}
+
+async function callGeminiAPI(apiKey, systemPrompt, userPrompt) {
+  const baseUrl = (
+    process.env.AI_BASE_URL || 'https://generativelanguage.googleapis.com/v1beta'
+  ).replace(/\/$/, '');
+  const model = process.env.AI_MODEL || 'gemini-2.5-flash';
+
+  const response = await fetch(`${baseUrl}/models/${model}:generateContent`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'x-goog-api-key': apiKey,
+    },
+    body: JSON.stringify({
+      systemInstruction: {
+        parts: [{ text: systemPrompt }],
+      },
+      contents: [
+        {
+          role: 'user',
+          parts: [{ text: userPrompt }],
+        },
+      ],
+      generationConfig: {
+        temperature: 0.4,
+        responseMimeType: 'application/json',
+      },
+    }),
+    signal: AbortSignal.timeout(15000),
+  });
+
+  if (!response.ok) {
+    const errorText = await response.text();
+    throw new Error(`Gemini API responded with ${response.status}: ${errorText}`);
+  }
+
+  const data = await response.json();
+  const rawText = data?.candidates?.[0]?.content?.parts
+    ?.map((part) => part.text || '')
+    .join('')
+    .trim();
+
+  if (!rawText) {
+    throw new Error('Gemini API returned an empty response.');
+  }
+
+  return JSON.parse(stripJsonFence(rawText));
+}
+
+async function callOpenAICompatibleAPI(apiKey, systemPrompt, userPrompt) {
   const baseUrl = (process.env.AI_BASE_URL || 'https://api.openai.com/v1').replace(/\/$/, '');
   const model = process.env.AI_MODEL || 'gpt-4o-mini';
 
@@ -47,7 +114,17 @@ async function callExternalAI(systemPrompt, userPrompt) {
     throw new Error('External AI API returned an empty response.');
   }
 
-  return JSON.parse(rawContent);
+  return JSON.parse(stripJsonFence(rawContent));
+}
+
+async function callExternalAI(systemPrompt, userPrompt) {
+  const apiKey = process.env.AI_API_KEY.trim();
+
+  if (shouldUseGeminiProvider(apiKey)) {
+    return callGeminiAPI(apiKey, systemPrompt, userPrompt);
+  }
+
+  return callOpenAICompatibleAPI(apiKey, systemPrompt, userPrompt);
 }
 
 function detectTopicContext(title, category = '') {

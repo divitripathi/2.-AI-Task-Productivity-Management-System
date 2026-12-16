@@ -140,9 +140,10 @@ Copy `backend/.env.example` to `backend/.env` and adjust values as needed:
 | `JWT_SECRET` | Secret key used to sign JWT tokens | `replace_with_a_strong_random_secret_string` |
 | `JWT_EXPIRES_IN` | Token expiration lifetime | `7d` |
 | `CLIENT_URL` | Allowed CORS origin(s) | `http://localhost:5173` |
+| `AI_PROVIDER` | Optional AI provider (`gemini` or `openai`) | `gemini` |
 | `AI_API_KEY` | Optional external AI API key (leave blank for mock AI) | *(empty)* |
-| `AI_BASE_URL` | Optional OpenAI-compatible base URL | `https://api.openai.com/v1` |
-| `AI_MODEL` | Model name used when `AI_API_KEY` is set | `gpt-4o-mini` |
+| `AI_BASE_URL` | Optional API base URL (`generativelanguage.googleapis.com/v1beta` for Gemini, or OpenAI-compatible URL) | `https://generativelanguage.googleapis.com/v1beta` |
+| `AI_MODEL` | Model name used when `AI_API_KEY` is set | `gemini-2.5-flash` |
 
 ### Frontend (`frontend/.env`, optional)
 Vite automatically proxies `/api` requests to `http://localhost:5000` during local development. To point to a separate API origin, copy `frontend/.env.example` to `frontend/.env`:
@@ -235,7 +236,7 @@ Base URL: `/api`
 
 All AI calls go through the backend (`backend/src/services/aiService.js`) so API keys are never exposed to the browser:
 
-- **External AI Mode:** If `AI_API_KEY` is configured in `backend/.env`, the backend sends structured JSON prompts to `${AI_BASE_URL}/chat/completions` using Node's native `fetch` API with a 15-second timeout.
+- **External AI Mode:** If `AI_API_KEY` is configured in `backend/.env`, the backend sends structured JSON prompts using Node's native `fetch` API with a 15-second timeout—supporting both Google Gemini's native `generateContent` endpoint (`AI_PROVIDER=gemini` with `x-goog-api-key`) and OpenAI-compatible `/chat/completions` endpoints (`AI_PROVIDER=openai`).
 - **Mock AI Mode:** If `AI_API_KEY` is blank or missing, the service runs a context-aware mock generator (`buildMockDescription`, `buildMockBreakdown`, `buildMockPlan`) that inspects keywords in the task title, category, priority, and due date to return realistic suggestions (`source: "mock"`).
 - **Graceful Fallback:** If an external API request fails (network issue, invalid key, or rate limit), the backend logs a warning and falls back to the mock service (`source: "mock-fallback"`) with a notice message so the UI continues working smoothly.
 
